@@ -11,21 +11,30 @@
 
 **Подготовка.** [Список программ, плагинов и файлов](docs/setup.md) · [каталог источников и публикаций](docs/resources.md) · [правила координат и подсчёта](docs/intervals.md).
 
-## 1. Подготовить аллели
+## 1. Передать готовый BCF/VCF в аннотацию
 
-Bash под Linux, Python ≥3.10, bcftools и исходная FASTA с индексом. Выполняйте команды из корня репозитория. Подставьте в переменные реальные пути. Сохраните исходный BCF с генотипами и блоками фазировки.
+Вход — уже нормализованный объединённый файл GRCh38. Скрипт `route.py` принимает VCF или VCF.gz с одним ALT в каждой записи. Выполняйте команды из корня репозитория.
 
 ```bash
 set -euo pipefail
-INPUT=/path/to/calls.bcf
-FASTA=/path/to/GRCh38.fa
+INPUT=/path/to/merged.bcf
 mkdir -p work results
-bcftools norm -m -any --old-rec-tag ORIG -Ob -o work/split.bcf "$INPUT"
-bcftools norm -f "$FASTA" -c e -Ou work/split.bcf | bcftools sort -Oz -o work/normalized.vcf.gz
-python3 scripts/route.py work/normalized.vcf.gz work/routed
+if [[ "$INPUT" == *.bcf ]]; then
+    bcftools view -Oz -o work/merged.vcf.gz "$INPUT"
+    INPUT=work/merged.vcf.gz
+fi
+python3 scripts/route.py "$INPUT" work/routed
 ```
 
-Команда сохраняет записи во входном порядке второго файла. INFO/LRS_AID и таблица `alleles.tsv` связывают результаты внутри запуска. Исходный ID, генотипы и поля FORMAT остаются в VCF. Для бессмещённого знаменателя определите набор образцов, генотипов и FILTER заранее. По умолчанию учитывается каждый представленный ALT один раз на строку после разделения, включая ALT без носителей в выбранной подвыборке. Скрипт не выполняет подсчёт по пациентам.
+Для BCF команда `bcftools view` меняет формат файла. Для готового VCF или VCF.gz достаточно указать его путь в `INPUT`. Таблица `alleles.tsv` и поле `INFO/LRS_AID` связывают аннотации с входными аллелями; исходные ID, генотипы и поля FORMAT сохраняются. Единица подсчёта — аллель входной записи. При выборе подгруппы образцов заранее определите фильтры: ALT без носителей в подгруппе тоже учитывается, если запись осталась во входном файле. Если после объединения в записи несколько ALT, проверьте это до запуска: текущая версия `route.py` ожидает биаллельный вход.
+
+<!--
+Для исходных вызовов, требующих разбиения и нормализации, ранее использовался этот блок:
+# FASTA=/path/to/GRCh38.fa
+# bcftools norm -m -any --old-rec-tag ORIG -Ob -o work/split.bcf "$INPUT"
+# bcftools norm -f "$FASTA" -c e -Ou work/split.bcf | bcftools sort -Oz -o work/normalized.vcf.gz
+# INPUT=work/normalized.vcf.gz
+-->
 
 ## 2. Запустить аннотацию
 
