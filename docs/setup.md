@@ -10,21 +10,32 @@
 
 ### Использовать установленную копию AnnotSV
 
-Если AnnotSV уже установлена, укажите её корень и добавьте каталог исполняемых файлов в текущую Bash-сессию. Например, для установки в соседнем каталоге `../tools/AnnotSV` выполните из корня репозитория:
+В локальной раскладке проекта от корня репозитория до установки AnnotSV ведёт путь `../../tools/AnnotSV`. BEDTools 2.31.1 доступен в Conda-окружении `SVproj`. Выполните в Bash из корня репозитория. При другой раскладке укажите абсолютный путь к вашей установке.
 
 ```bash
-ANNOTSV=$(cd ../tools/AnnotSV && pwd)
+conda activate SVproj
+bedtools --version
+ANNOTSV=$(cd ../../tools/AnnotSV && pwd)
 export ANNOTSV
 test -x "$ANNOTSV/bin/AnnotSV"
 export PATH="$ANNOTSV/bin:$PATH"
 command -v AnnotSV
+AnnotSV -version
 ```
 
 Для отдельно установленных баз добавьте к запуску AnnotSV параметр `-annotationsDir "/path/to/annotation-root"` и укажите корень набора аннотаций для человека. Доступность VEP и BEDTools проверяйте в соответствующем окружении командами `command -v vep` и `command -v bedtools`. Для контейнерного VEP выполните проверку внутри контейнера. [Параметры AnnotSV](https://www.lbgi.fr/AnnotSV/Documentation/README.AnnotSV_latest.pdf)
 
 ## Заполнить config/local.env
 
-Для ветки VEP скопируйте шаблон командой `[[ -e config/local.env ]] || cp config/paths.example.env config/local.env` и заполните пути из таблицы. Ветки BEDTools и AnnotSV используют входы и параметры своих команд.
+Если VEP отсутствует в PATH, можно один раз создать отдельную среду командой `conda create -n lrs-vep115 -c conda-forge -c bioconda ensembl-vep=115.2`. Если VEP уже установлен, активируйте его среду. Следующие команды рассчитаны на среду с именем `lrs-vep115`. [Пакет VEP 115.2](https://anaconda.org/bioconda/ensembl-vep/files)
+
+```bash
+conda activate lrs-vep115
+command -v vep
+[[ -e config/local.env ]] || cp config/paths.example.env config/local.env
+```
+
+Заполните `config/local.env` абсолютными путями из таблицы перед вызовом `scripts/vep.sh`. Установка пакета VEP и подготовка кэша, модулей плагинов и файлов оценок — отдельные шаги. Для пересечений вернитесь в `SVproj` командой `conda activate SVproj`.
 
 | Поле | Что подготовить |
 |---|---|
