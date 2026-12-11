@@ -52,7 +52,10 @@ def classify(pos, ref, alt, info):
         return Allele(kind, n, "sv", "span", pos, pos + n)
 
     declared = info.get("SVTYPE", "").split(":")[0]
-    if declared in {"DUP", "INV", "CNV", "BND"}:
+    # Flycatcher also uses BND for sequence-resolved local replacements.
+    # Bracket, single-breakend and symbolic ALTs were handled above.
+    flycatcher_replace = declared == "BND" and info.get("GVTYPE") == "REPLACE"
+    if declared in {"DUP", "INV", "CNV", "BND"} and not flycatcher_replace:
         return classify(pos, ref, f"<{declared}>", info)
     ref, alt = ref.upper(), alt.upper()
     if not re.fullmatch("[ACGTN]+", ref) or not re.fullmatch("[ACGTN]+", alt) or ref == alt:
