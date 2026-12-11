@@ -79,7 +79,9 @@ def classify(pos, ref, alt, info):
     return Allele(kind, max(r, a), "vep", "span", start, start + r)
 
 
-def run(input_path, destination, input_group=None):
+def run(input_path, destination, input_group=None, annotsv_bed=False):
+    if annotsv_bed and not input_group:
+        raise ValueError("--annotsv-bed requires --intervals-for")
     if destination.exists():
         raise FileExistsError(f"Output already exists: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -95,6 +97,7 @@ def run(input_path, destination, input_group=None):
             manifest.writerow(("allele_id", "chrom", "pos", "source_id", "ref", "alt", "type",
                                "size_bp", "size_bin", "route", "geometry", "start0", "end0"))
             bed = stack.enter_context((stage / "alleles.bed").open("w"))
+            sv = stack.enter_context((stage / "annotsv.bed").open("w")) if annotsv_bed else None
             header = False
             count = 0
             for line in source:
@@ -103,6 +106,14 @@ def run(input_path, destination, input_group=None):
                         raise ValueError("Input already defines LRS_AID")
                     if line.startswith("#CHROM\t"):
                         header = True
+                        if sv is not None:
+                            vcf_columns = line.rstrip("\r\n").split("\t")
+                            extra = (["VCF_FORMAT"] + ["sample_" + s for s in vcf_columns[9:]]
+                                     if len(vcf_columns) > 8 else [])
+                            sv.write("\t".join(["#Chrom", "Start", "End", "SV_type", "LRS_allele_id",
+                                                "LRS_type", "LRS_geometry", "LRS_size_bp", "VCF_POS",
+                                                "VCF_ID", "REF", "ALT", "VCF_QUAL", "VCF_FILTER",
+                                                "VCF_INFO", *extra]) + "\n")
                         for f in outputs.values():
                             f.write('##INFO=<ID=LRS_AID,Number=1,Type=String,Description="Allele key for this run">\n')
                     for f in outputs.values():
@@ -131,6 +142,13 @@ def run(input_path, destination, input_group=None):
                                    allele.end if allele.end is not None else "."))
                 if allele.start is not None:
                     bed.write(f"{chrom}\t{allele.start}\t{allele.end}\t{aid}\n")
+                    if sv is not None:
+                        # AnnotSV's type normalizer matches "del" inside DELINS.
+                        # Only expose documented BED event types to that classifier.
+                        svtype = allele.kind if allele.kind in {"DEL", "DUP", "INS", "INV", "BND"} else "NA"
+                        size = "." if allele.size is None else str(allele.size)
+                        sv.write("\t".join([chrom, str(allele.start), str(allele.end), svtype, aid,
+                                           allele.kind, allele.geometry, size, *fields[1:]]) + "\n")
             if not header:
                 raise ValueError("Missing #CHROM header")
         stage.rename(destination)
@@ -142,5 +160,9 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument("--intervals-for", choices=("small", "large"), metavar="GROUP",
                    help="Write only allele metadata and BED4 for an existing small or large input group.")
+    p.add_argument("--annotsv-bed", action="store_true",
+                   help="Also write AnnotSV BED input with identical coordinates and original VCF fields.")
     args = p.parse_args()
-    run(args.vcf, args.output, args.intervals_for)
+    if args.annotsv_bed and not args.intervals_for:
+        p.error("--annotsv-bed requires --intervals-for")
+    run(args.vcf, args.output, args.intervals_for, args.annotsv_bed)
