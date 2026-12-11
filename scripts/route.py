@@ -76,7 +76,7 @@ def classify(pos, ref, alt, info):
     return Allele(kind, max(r, a), "vep", "span", start, start + r)
 
 
-def run(input_path, destination):
+def run(input_path, destination, input_group=None):
     if destination.exists():
         raise FileExistsError(f"Output already exists: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -87,7 +87,7 @@ def run(input_path, destination):
         with ExitStack() as stack:
             source = stack.enter_context(opener(input_path, "rt", encoding="utf-8"))
             outputs = {k: stack.enter_context((stage / f"{k}.vcf").open("w"))
-                       for k in ("vep", "sv", "review")}
+                       for k in (() if input_group else ("vep", "sv", "review"))}
             manifest = csv.writer(stack.enter_context((stage / "alleles.tsv").open("w")), delimiter="\t", lineterminator="\n")
             manifest.writerow(("allele_id", "chrom", "pos", "source_id", "ref", "alt", "type",
                                "size_bp", "size_bin", "route", "geometry", "start0", "end0"))
@@ -96,7 +96,7 @@ def run(input_path, destination):
             count = 0
             for line in source:
                 if line.startswith("#"):
-                    if line.startswith("##INFO=<ID=LRS_AID,"):
+                    if outputs and line.startswith("##INFO=<ID=LRS_AID,"):
                         raise ValueError("Input already defines LRS_AID")
                     if line.startswith("#CHROM\t"):
                         header = True
@@ -110,19 +110,20 @@ def run(input_path, destination):
                     raise ValueError("Expected text VCF with header and at least eight fields")
                 chrom, pos, orig_id, ref, alt = fields[:5]
                 if "," in alt:
-                    raise ValueError(f"{chrom}:{pos}: split and normalize multiallelic records first")
+                    raise ValueError(f"{chrom}:{pos}: expected one ALT per record for interval preparation")
                 count += 1
-                aid = f"a{count:09d}"
+                aid = f"{input_group}_a{count:09d}" if input_group else f"a{count:09d}"
                 info = dict(item.split("=", 1) for item in fields[7].split(";") if "=" in item)
                 if int(pos) < 1:
                     allele = Allele("TELOMERE", None, "review")
                 else:
                     allele = classify(int(pos), ref, alt, info)
-                fields[7] = ("" if fields[7] == "." else fields[7] + ";") + "LRS_AID=" + aid
-                outputs[allele.route].write("\t".join(fields) + "\n")
+                if outputs:
+                    fields[7] = ("" if fields[7] == "." else fields[7] + ";") + "LRS_AID=" + aid
+                    outputs[allele.route].write("\t".join(fields) + "\n")
                 manifest.writerow((aid, chrom, pos, orig_id, ref, alt, allele.kind,
-                                   allele.size if allele.size is not None else ".", size_bin(allele.size),
-                                   allele.route, allele.geometry,
+                                   allele.size if allele.size is not None else ".", input_group or size_bin(allele.size),
+                                   "." if input_group else allele.route, allele.geometry,
                                    allele.start if allele.start is not None else ".",
                                    allele.end if allele.end is not None else "."))
                 if allele.start is not None:
@@ -136,5 +137,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("vcf", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--intervals-for", choices=("small", "large"), metavar="GROUP",
+                   help="Write only allele metadata and BED4 for an existing small or large input group.")
     args = p.parse_args()
-    run(args.vcf, args.output)
+    run(args.vcf, args.output, args.intervals_for)
