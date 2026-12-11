@@ -1,0 +1,17 @@
+/config/local.env
+/work/
+/data/
+/resources/
+/results/
+__pycache__/
+*.pyc
+*.bcf
+*.vcf
+*.vcf.gz
+*.bam
+*.cram
+*.bed
+*.fa
+*.fasta
+*.tbi
+*.csi
