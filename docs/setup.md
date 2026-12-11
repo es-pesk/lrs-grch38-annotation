@@ -8,7 +8,23 @@
 * Для транскриптов: Ensembl VEP, Human Ensembl offline cache GRCh38 и код плагинов одного релиза. В конфиге указан релиз 115, соответствующий разобранному примеру. Образ `ensemblorg/ensembl-vep:release_115.0` или локальная установка того же релиза. В контейнере смонтируйте вход, выход, скрипты и базы по путям, указанным в конфиге. Путь к каталогу плагинов должен содержать файлы REVEL.pm и SpliceAI.pm. [Установка и образы](https://www.ensembl.org/info/docs/tools/vep/script/vep_download.html) · [Архив кэшей релиза 115](https://ftp.ensembl.org/pub/release-115/variation/indexed_vep_cache/)
 * Для SV: установить AnnotSV и набор аннотаций для человека. Соблюдайте программу установки и требования выбранного релиза. Проверьте конфигурацию используемых транскриптов (RefSeq или Ensembl) перед сопоставлением с VEP. [AnnotSV](https://github.com/lgmgeo/AnnotSV) · [Руководство](https://www.lbgi.fr/AnnotSV/Documentation/README.AnnotSV_latest.pdf)
 
+### Использовать установленную копию AnnotSV
+
+Если AnnotSV уже установлена, укажите её корень и добавьте каталог исполняемых файлов в текущую Bash-сессию. Например, для установки в соседнем каталоге `../tools/AnnotSV` выполните из корня репозитория:
+
+```bash
+ANNOTSV=$(cd ../tools/AnnotSV && pwd)
+export ANNOTSV
+test -x "$ANNOTSV/bin/AnnotSV"
+export PATH="$ANNOTSV/bin:$PATH"
+command -v AnnotSV
+```
+
+Для отдельно установленных баз добавьте к запуску AnnotSV параметр `-annotationsDir "/path/to/annotation-root"` и укажите корень набора аннотаций для человека. Доступность VEP и BEDTools проверяйте в соответствующем окружении командами `command -v vep` и `command -v bedtools`. Для контейнерного VEP выполните проверку внутри контейнера. [Параметры AnnotSV](https://www.lbgi.fr/AnnotSV/Documentation/README.AnnotSV_latest.pdf)
+
 ## Заполнить config/local.env
+
+Для ветки VEP скопируйте шаблон командой `[[ -e config/local.env ]] || cp config/paths.example.env config/local.env` и заполните пути из таблицы. Ветки BEDTools и AnnotSV используют входы и параметры своих команд.
 
 | Поле | Что подготовить |
 |---|---|
