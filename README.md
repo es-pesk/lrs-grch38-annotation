@@ -42,27 +42,39 @@ fi
 
 ## 2. Запустить аннотацию
 
-```bash
-[[ -e config/local.env ]] || cp config/paths.example.env config/local.env
-# Укажите локальные пути в config/local.env. Запустите в среде с VEP 115.
-bash scripts/vep.sh config/local.env "$SMALL" results/vep.vcf
+### Крупные варианты · AnnotSV
 
-# Запускайте в среде с установленной AnnotSV и её базами GRCh38.
-AnnotSV -SVinputFile "$LARGE" -genomeBuild GRCh38 -SVinputInfo 1 \
-    -SVminSize 1 -annotationMode both -outputFile results/annotsv.tsv
+В окружении с AnnotSV и BEDTools один раз подготовьте координаты из вашего файла крупных вариантов. Оба BED создаются из одного расчёта. `alleles.bed` нужен для статистики, а `annotsv.bed` содержит те же координаты, тип события, идентификатор аллеля и поля VCF. Для установки в `../../tools/AnnotSV` и окружения `SVproj` выполните команды из [инструкции по настройке](docs/setup.md).
+
+```bash
+python3 scripts/route.py --intervals-for large --annotsv-bed "$LARGE" work/large_intervals
+if awk 'END {exit !(NR > 1)}' work/large_intervals/annotsv.bed; then
+    AnnotSV -SVinputFile work/large_intervals/annotsv.bed -genomeBuild GRCh38 \
+        -svtBEDcol 4 -SVinputInfo 1 -annotationMode both -overwrite 0 -outputFile results/annotsv.tsv
+    python3 scripts/check_annotsv.py work/large_intervals/annotsv.bed results/annotsv.tsv
+else
+    echo "No large alleles with a reference interval. See work/large_intervals/alleles.tsv."
+fi
 ```
 
-VEP аннотирует аллели из файла малых вариантов. AnnotSV получает весь файл крупных вариантов. Параметр `-SVminSize 1` сохраняет отбор по вашему входу для записей с известной положительной длиной. Проверьте журнал и файл *unannotated* AnnotSV для типов событий, которые инструмент пропустил. Для статистики по событиям различайте строки full и split.
+Для повторного расчёта задайте новые имена каталога интервалов и выходного TSV во всех командах блока. Для делеции AnnotSV получает только удалённые основания. У сложной замены Flycatcher с явными REF/ALT в поле `LRS_type` сохраняется `DELINS`, а `SV_type=NA` отключает интерпретацию этой замены как потери копии. Для вставок и настоящих BND аннотируется локальный якорь. Классы, координаты и правила сравнения описаны в [инструкции по интервалам](docs/intervals.md). Одна строка `full` описывает входной аллель, а `split` — его аннотацию по гену. Проверьте аллели без геометрии в `alleles.tsv` и пропуски в отчёте AnnotSV.
+
+### Малые варианты · VEP
+
+```bash
+[[ -e config/local.env ]] || cp config/paths.example.env config/local.env
+# Заполните config/local.env путями к установленным базам и активируйте среду VEP 115.
+bash scripts/vep.sh config/local.env "$SMALL" results/vep.vcf
+```
 
 **Гаплотипный эффект.** Используйте исходные фазированные записи одного образца в пределах подтверждённого фазового блока. [Подготовка и вызов bcftools csq](docs/phasing.md). Сохраняйте таблицу последствий на гаплотип как отдельный результат.
 
 ## 3. Посчитать пересечения
 
-Этот этап нужен только для статистики пересечений. Подготовьте BED4 и таблицу аллелей отдельно для каждого входа. Опция `--intervals-for` сохраняет метку исходной группы в колонке `size_bin`. Она создаёт только `alleles.tsv` и `alleles.bed`. Для этого шага требуется один ALT на запись. Входной трек разметки — BED4 без заголовка; четвёртая колонка содержит ID фичи.
+Этот этап нужен только для статистики пересечений. Используйте `work/large_intervals` из шага 2 и подготовьте BED4 для малых вариантов. При запуске только BEDTools создайте каталог крупных вариантов командой `python3 scripts/route.py --intervals-for large "$LARGE" work/large_intervals`. Для подготовки интервалов нужен один ALT на запись. Входной трек разметки — BED4 без заголовка, с ID фичи в четвёртой колонке.
 
 ```bash
 python3 scripts/route.py --intervals-for small "$SMALL" work/small_intervals
-python3 scripts/route.py --intervals-for large "$LARGE" work/large_intervals
 
 gzip -dc /path/to/gencode.annotation.gtf.gz | python3 scripts/gtf_bed.py exon exon_id > work/exons.bed
 bash scripts/overlaps.sh work/small_intervals work/exons.bed any results/small_exons
